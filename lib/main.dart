@@ -1,16 +1,13 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'app.dart';
+import 'usage/meter.dart';
+
 void main() {
-  runApp(const MainApp());
-}
-
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
-    );
-  }
+  WidgetsFlutterBinding.ensureInitialized();
+  final home = Platform.environment['HOME'] ?? '';
+  final meter = Meter(Places.ofHome(home))..start();
+  runApp(ChashakuApp(meter: meter, home: home));
 }

@@ -1,0 +1,84 @@
+import 'package:chashaku/app.dart';
+import 'package:chashaku/format.dart';
+import 'package:chashaku/usage/ledger.dart';
+import 'package:chashaku/usage/limits.dart';
+import 'package:chashaku/usage/meter.dart';
+import 'package:chashaku/usage/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Meter sample() {
+  final now = DateTime.now();
+  final ms = now.millisecondsSinceEpoch;
+  return Meter(const Places(transcripts: '', limits: '', ledger: ''))
+    ..updatedAt = now
+    ..limits = PlanLimits(at: now, fiveHour: 12, week: 91)
+    ..ledger = Ledger([
+      Transcript(
+        key: 's1.jsonl',
+        stamp: const Stamp(1, 1),
+        first: ms,
+        last: ms,
+        buckets: [
+          Bucket(
+            dayOf(now),
+            '/Users/me/workspace/garden',
+            'claude-opus-5-5',
+            Tokens(replies: 3, output: 108189, cacheRead: 5000000),
+          ),
+        ],
+        tools: [ToolUse(dayOf(now), 'mcp__browser__click', 4)],
+        pullRequests: ['o/r#12'],
+      ),
+    ]);
+}
+
+void main() {
+  testWidgets('shows the numbers on every tab', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(820, 560)); // the smallest
+    await tester.pumpWidget(ChashakuApp(meter: sample(), home: '/Users/me'));
+    expect(find.text('残り 88%'), findsOneWidget);
+    expect(find.text('残り 9%'), findsOneWidget);
+    expect(find.textContaining('残りわずか'), findsOneWidget);
+    expect(find.text('Opus 5.5'), findsOneWidget);
+
+    await tester.tap(find.text('プロジェクト'));
+    await tester.pump();
+    expect(find.text('garden'), findsOneWidget);
+    expect(find.text('~/workspace/garden'), findsOneWidget);
+
+    await tester.tap(find.text('ツール'));
+    await tester.pump();
+    expect(find.text('click'), findsOneWidget);
+
+    await tester.tap(find.text('セッション'));
+    await tester.pump();
+    expect(find.textContaining('o/r#12'), findsOneWidget);
+  });
+
+  testWidgets('stands empty without data', (tester) async {
+    final meter = Meter(const Places(transcripts: '', limits: '', ledger: ''))
+      ..updatedAt = DateTime.now()
+      ..error = 'Claude Code のログが見つかりません';
+    await tester.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.text('Claude Code のログが見つかりません'), findsOneWidget);
+    expect(find.text('取得できません'), findsNWidgets(2));
+    expect(find.text('この期間の記録はありません'), findsOneWidget);
+  });
+
+  test('formats counts', () {
+    expect(formatCount(0), '0');
+    expect(formatCount(8640), '8,640');
+    expect(formatCount(108189), '10.8万');
+    expect(formatCount(4497700), '450万');
+    expect(formatCount(873403156), '8.7億');
+    expect(formatCount(99999999), '1億');
+  });
+
+  test('periods start on the right day', () {
+    final now = DateTime(2026, 3, 2, 10);
+    expect(Period.today.from(now), '2026-03-02');
+    expect(Period.week.from(now), '2026-02-24');
+    expect(Period.all.from(now), isNull);
+  });
+}
