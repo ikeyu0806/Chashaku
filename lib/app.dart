@@ -133,6 +133,11 @@ class _RoomState extends State<Room> {
                 letterSpacing: 1,
               ),
             ),
+            const SizedBox(width: 10),
+            Text(
+              m.account?.label ?? '',
+              style: TextStyle(fontSize: 11.5, color: p.textMuted),
+            ),
             const SizedBox(width: 16),
             Expanded(
               child: Text(
@@ -153,7 +158,7 @@ class _RoomState extends State<Room> {
               iconSize: 15,
               color: p.textMuted,
               visualDensity: VisualDensity.compact,
-              onPressed: m.busy ? null : m.refresh,
+              onPressed: m.busy ? null : m.refreshAll,
               icon: const Icon(Icons.refresh),
             ),
             const SizedBox(width: 10),
@@ -185,45 +190,58 @@ class _RoomState extends State<Room> {
   }
 
   Widget _band(ChaPalette p, DateTime now) {
-    final limits = widget.meter.limits;
-    final today = widget.meter.ledger.onDay(dayOf(now));
+    final m = widget.meter;
+    final limits = m.limits;
+    Widget used(String label, String from) {
+      final t = m.ledger.since(from);
+      return _paper(
+        p,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        _figure(p, label, formatCount(t.output), [
+          '応答 ${formatCount(t.replies)} 件',
+        ]),
+      );
+    }
+
+    final cards = [
+      // Accounts billed by use have no limits; show more of the use instead.
+      if (m.unlimited) ...[
+        used('7日間の出力トークン', Period.week.from(now)!),
+        used('今月の出力トークン', dayOf(DateTime(now.year, now.month))),
+      ] else ...[
+        _limit(
+          p,
+          '5時間枠',
+          limits,
+          limits?.fiveHour,
+          limits?.fiveHourLeft(now),
+          p.lacquer,
+          now,
+        ),
+        _limit(
+          p,
+          '週枠',
+          limits,
+          limits?.week,
+          limits?.weekLeft(now),
+          p.vermilion,
+          now,
+          more: [
+            for (final name in limits?.others.keys ?? const <String>[])
+              if (limits!.otherLeft(name, now) case final left?)
+                '$name 残り $left%',
+          ],
+        ),
+      ],
+      used('今日の出力トークン', dayOf(now)),
+    ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: _limit(
-            p,
-            '5時間枠',
-            limits,
-            limits?.fiveHourLeft(now),
-            p.lacquer,
-            now,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _limit(
-            p,
-            '週枠',
-            limits,
-            limits?.weekLeft(now),
-            p.vermilion,
-            now,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _paper(
-            p,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            _figure(
-              p,
-              '今日の出力トークン',
-              formatCount(today.output),
-              '応答 ${formatCount(today.replies)} 件',
-            ),
-          ),
-        ),
+        for (final c in cards.indexed) ...[
+          if (c.$1 > 0) const SizedBox(width: 12),
+          Expanded(child: c.$2),
+        ],
       ],
     );
   }
@@ -232,10 +250,12 @@ class _RoomState extends State<Room> {
     ChaPalette p,
     String label,
     PlanLimits? limits,
+    LimitWindow? window,
     int? left,
     Color lacquer,
-    DateTime now,
-  ) {
+    DateTime now, {
+    List<String> more = const [],
+  }) {
     final state = left == null
         ? (null, '')
         : left <= 10
@@ -243,13 +263,19 @@ class _RoomState extends State<Room> {
         : left <= 25
         ? (p.warning, '少なめ・')
         : (null, '');
-    final note = limits == null
+    final reset = window?.resetsAt;
+    final ago = limits == null ? '' : formatAgo(limits.at, now);
+    // Ten minutes is two missed readings: time to say that it is old.
+    final old = limits != null && now.difference(limits.at).inMinutes >= 10;
+    final note = limits == null || window == null
         ? '取得できません'
         : left == null
-        ? '最終取得 ${formatAgo(limits.at, now)}'
-        : '${state.$2}${formatAgo(limits.at, now)}の値';
+        ? '最終取得 $ago'
+        : reset == null || old
+        ? '${state.$2}$agoの値'
+        : '${state.$2}${formatMoment(reset)} リセット';
     return Tooltip(
-      message: 'Claude アプリが残した値です。アプリが更新したときだけ変わります',
+      message: limits == null ? 'Claude Code から取得できませんでした' : '$agoに取得しました',
       waitDuration: const Duration(milliseconds: 600),
       child: _paper(
         p,
@@ -257,13 +283,10 @@ class _RoomState extends State<Room> {
         Row(
           children: [
             Expanded(
-              child: _figure(
-                p,
-                label,
-                left == null ? '—' : '残り $left%',
+              child: _figure(p, label, left == null ? '—' : '残り $left%', [
                 note,
-                color: state.$1,
-              ),
+                if (more.isNotEmpty) more.join('・'),
+              ], color: state.$1),
             ),
             SizedBox(
               width: 84,
@@ -286,7 +309,7 @@ class _RoomState extends State<Room> {
     ChaPalette p,
     String label,
     String value,
-    String note, {
+    List<String> notes, {
     Color? color,
   }) {
     return Column(
@@ -316,12 +339,13 @@ class _RoomState extends State<Room> {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11.5, color: color ?? p.textMuted),
-        ),
+        for (final note in notes)
+          Text(
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: color ?? p.textMuted),
+          ),
       ],
     );
   }
@@ -400,7 +424,9 @@ class _RoomState extends State<Room> {
     String? from,
     String empty,
   ) {
-    final models = _byOutput(ledger.totals((b) => b.model, from: from));
+    final models = _byOutput(
+      ledger.totals((b) => modelId(b.model), from: from),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

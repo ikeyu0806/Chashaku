@@ -1,41 +1,124 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// The plan limits, as the Claude app last wrote them down.
-///
-/// `plan-usage-history.json` is an internal file of the Claude app. It is
-/// updated irregularly and says nothing about resets, so a reading older than
-/// its own window is worthless and reported as null.
+/// One limit of the plan.
+class LimitWindow {
+  const LimitWindow(this.used, {this.resetsAt});
+
+  /// Percent used. A spend limit can go above 100.
+  final int used;
+  final DateTime? resetsAt;
+
+  int get left => (100 - used).clamp(0, 100);
+}
+
+/// The plan limits at one moment. A limit that has been reset since, or that
+/// is older than its own length, says nothing any more and reads as null.
 class PlanLimits {
-  const PlanLimits({required this.at, this.fiveHour, this.week});
+  const PlanLimits({
+    required this.at,
+    this.fiveHour,
+    this.week,
+    this.others = const {},
+  });
 
   final DateTime at;
+  final LimitWindow? fiveHour;
+  final LimitWindow? week;
 
-  /// Percent used.
-  final int? fiveHour;
-  final int? week;
+  /// Any further limits, such as the weekly ones of single models, by name.
+  final Map<String, LimitWindow> others;
 
-  static const fiveHourWindow = Duration(hours: 5);
-  static const weekWindow = Duration(days: 7);
+  static const fiveHourLength = Duration(hours: 5);
+  static const weekLength = Duration(days: 7);
 
-  int? fiveHourLeft(DateTime now) => _left(fiveHour, fiveHourWindow, now);
-  int? weekLeft(DateTime now) => _left(week, weekWindow, now);
+  bool get isEmpty => fiveHour == null && week == null && others.isEmpty;
 
-  int? _left(int? used, Duration window, DateTime now) =>
-      used == null || now.difference(at) >= window
-      ? null
-      : (100 - used).clamp(0, 100);
+  int? fiveHourLeft(DateTime now) => _left(fiveHour, fiveHourLength, now);
+  int? weekLeft(DateTime now) => _left(week, weekLength, now);
 
-  /// Null when the file is missing or looks different from what we know.
-  static PlanLimits? read(String path) {
+  int? otherLeft(String name, DateTime now) =>
+      _left(others[name], weekLength, now);
+
+  int? _left(LimitWindow? w, Duration length, DateTime now) {
+    if (w == null || now.difference(at) >= length) return null;
+    final reset = w.resetsAt;
+    return reset != null && !now.isBefore(reset) ? null : w.left;
+  }
+
+  /// Reads the text of Claude Code's `/usage`, taken at [at]:
+  ///
+  ///     Current session: 43% used · resets Dec 10 at 9:10pm (Asia/Tokyo)
+  ///     Current week (all models): 13% used · resets Dec 17 at 2am (Asia/Tokyo)
+  ///
+  /// It is meant for people, so lines that look different are passed over.
+  static PlanLimits parseUsage(String text, DateTime at) {
+    LimitWindow? fiveHour, week;
+    final others = <String, LimitWindow>{};
+    final line = RegExp(r'^(.+?): (\d+)% used(?: · resets (.+))?$');
+    for (final l in const LineSplitter().convert(text)) {
+      final m = line.firstMatch(l.trim());
+      if (m == null) continue;
+      final w = LimitWindow(
+        int.parse(m[2]!),
+        resetsAt: m[3] == null ? null : parseReset(m[3]!, at),
+      );
+      switch (m[1]!) {
+        case 'Current session':
+          fiveHour = w;
+        case 'Current week (all models)' || 'Current week':
+          week = w;
+        case final name:
+          others[RegExp(r'^Current week \((.+)\)$').firstMatch(name)?[1] ??
+                  name] =
+              w;
+      }
+    }
+    return PlanLimits(at: at, fiveHour: fiveHour, week: week, others: others);
+  }
+
+  /// `Dec 10 at 9:10pm (Asia/Tokyo)` or `9:10pm (Asia/Tokyo)`, in this Mac's
+  /// time zone: the first such moment that is not before [now].
+  static DateTime? parseReset(String text, DateTime now) {
+    final m = RegExp(
+      r'^(?:([A-Z][a-z]{2}) (\d{1,2})(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm)\b',
+    ).firstMatch(text);
+    if (m == null) return null;
+    final hour = int.parse(m[3]!) % 12 + (m[5] == 'pm' ? 12 : 0);
+    final minute = int.parse(m[4] ?? '0');
+    // The text leaves out seconds, so allow the current minute.
+    final floor = now.subtract(const Duration(minutes: 1));
+    if (m[1] == null) {
+      final t = DateTime(now.year, now.month, now.day, hour, minute);
+      return t.isBefore(floor)
+          ? DateTime(now.year, now.month, now.day + 1, hour, minute)
+          : t;
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final month = months.indexOf(m[1]!) + 1;
+    if (month == 0) return null;
+    final t = DateTime(now.year, month, int.parse(m[2]!), hour, minute);
+    if (!t.isBefore(floor)) return t;
+    // A date long past belongs to next year; one just past has been reset.
+    return now.difference(t) > const Duration(days: 180)
+        ? DateTime(now.year + 1, month, int.parse(m[2]!), hour, minute)
+        : t;
+  }
+
+  /// Reads `plan-usage-history.json`, an internal file of the Claude app that
+  /// is updated irregularly. Null when missing or unlike what we know.
+  static PlanLimits? readHistory(String path) {
     try {
-      return parse(File(path).readAsStringSync());
+      return parseHistory(File(path).readAsStringSync());
     } on FileSystemException {
       return null;
     }
   }
 
-  static PlanLimits? parse(String text) {
+  static PlanLimits? parseHistory(String text) {
     try {
       final j = jsonDecode(text);
       if (j is! Map<String, Object?>) return null;
@@ -48,15 +131,11 @@ class PlanLimits {
         if (t is! int || u is! Map<String, Object?>) continue;
         final at = DateTime.fromMillisecondsSinceEpoch(t);
         if (latest != null && !at.isAfter(latest.at)) continue;
-        int? percent(String key) => switch (u[key]) {
-          final num n => n.round(),
+        LimitWindow? window(String key) => switch (u[key]) {
+          final num n => LimitWindow(n.round()),
           _ => null,
         };
-        latest = PlanLimits(
-          at: at,
-          fiveHour: percent('fh'),
-          week: percent('sd'),
-        );
+        latest = PlanLimits(at: at, fiveHour: window('fh'), week: window('sd'));
       }
       return latest;
     } on FormatException {

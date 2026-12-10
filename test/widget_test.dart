@@ -1,5 +1,6 @@
 import 'package:chashaku/app.dart';
 import 'package:chashaku/format.dart';
+import 'package:chashaku/usage/claude_cli.dart';
 import 'package:chashaku/usage/ledger.dart';
 import 'package:chashaku/usage/limits.dart';
 import 'package:chashaku/usage/meter.dart';
@@ -12,7 +13,12 @@ Meter sample() {
   final ms = now.millisecondsSinceEpoch;
   return Meter(const Places(transcripts: '', limits: '', ledger: ''))
     ..updatedAt = now
-    ..limits = PlanLimits(at: now, fiveHour: 12, week: 91)
+    ..limits = PlanLimits(
+      at: now,
+      fiveHour: const LimitWindow(12),
+      week: const LimitWindow(91),
+      others: const {'Sonnet': LimitWindow(5)},
+    )
     ..ledger = Ledger([
       Transcript(
         key: 's1.jsonl',
@@ -40,6 +46,7 @@ void main() {
     expect(find.text('残り 88%'), findsOneWidget);
     expect(find.text('残り 9%'), findsOneWidget);
     expect(find.textContaining('残りわずか'), findsOneWidget);
+    expect(find.text('Sonnet 残り 95%'), findsOneWidget);
     expect(find.text('Opus 5.5'), findsOneWidget);
 
     await tester.tap(find.text('プロジェクト'));
@@ -64,6 +71,28 @@ void main() {
       tester.getTopRight(find.text('出力')).dx,
       tester.getTopRight(find.text('10.8万').last).dx,
     );
+  });
+
+  testWidgets('shows use instead of limits where use is billed', (t) async {
+    final meter = sample()
+      ..unlimited = true
+      ..account = const Account(subscription: false);
+    await t.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.text('5時間枠'), findsNothing);
+    expect(find.text('今月の出力トークン'), findsOneWidget);
+    expect(find.text('API'), findsOneWidget);
+  });
+
+  testWidgets('says when the limits are reset', (tester) async {
+    final now = DateTime.now();
+    final meter = sample()
+      ..limits = PlanLimits(
+        at: now,
+        fiveHour: LimitWindow(12, resetsAt: now.add(const Duration(hours: 2))),
+      );
+    await tester.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.textContaining('リセット'), findsOneWidget);
+    expect(find.text('取得できません'), findsOneWidget); // the week
   });
 
   testWidgets('stands empty without data', (tester) async {

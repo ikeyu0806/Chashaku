@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'claude_cli.dart';
 import 'ledger.dart';
 import 'limits.dart';
 import 'scanner.dart';
@@ -32,13 +33,24 @@ class Places {
 
 /// Rescans the transcripts now and then and keeps the latest numbers.
 class Meter extends ChangeNotifier {
-  Meter(this.places, {this.interval = const Duration(minutes: 1)});
+  Meter(
+    this.places, {
+    this.cli,
+    this.interval = const Duration(minutes: 1),
+    this.limitsInterval = const Duration(minutes: 5),
+  });
 
   final Places places;
+  final ClaudeCli? cli;
   final Duration interval;
+  final Duration limitsInterval;
 
   Ledger ledger = Ledger();
   PlanLimits? limits;
+  Account? account;
+
+  /// Nothing to show for limits: this account is billed by use.
+  bool unlimited = false;
   DateTime? updatedAt;
   bool busy = false;
 
@@ -46,8 +58,11 @@ class Meter extends ChangeNotifier {
   String? error;
   String? _ledgerError;
   bool _unsaved = false;
+  bool _askingLimits = false;
+  Timer? _limitsTimer;
 
   Timer? _timer;
+  bool _disposed = false;
 
   void start() {
     try {
@@ -60,6 +75,33 @@ class Meter extends ChangeNotifier {
     }
     refresh();
     _timer ??= Timer.periodic(interval, (_) => refresh());
+    refreshLimits();
+    _limitsTimer ??= Timer.periodic(limitsInterval, (_) => refreshLimits());
+  }
+
+  /// Everything, at the user's request.
+  Future<void> refreshAll() => Future.wait([refresh(), refreshLimits()]);
+
+  Future<void> refreshLimits() async {
+    if (_askingLimits) return;
+    _askingLimits = true;
+    try {
+      final r = await cli?.read();
+      if (r?.account != null) {
+        account = r!.account;
+        unlimited = r.unlimited;
+      }
+      // The Claude app's file stands in until the command answers.
+      for (final found in [r?.limits, PlanLimits.readHistory(places.limits)]) {
+        if (found == null || found.isEmpty) continue;
+        if (limits == null || found.at.isAfter(limits!.at)) limits = found;
+      }
+    } catch (e) {
+      debugPrint('limits: $e'); // The screen shows how old the last one is.
+    } finally {
+      _askingLimits = false;
+    }
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> refresh() async {
@@ -68,7 +110,6 @@ class Meter extends ChangeNotifier {
     notifyListeners();
     String? problem;
     try {
-      limits = PlanLimits.read(places.limits);
       final r = await scanTranscripts(places.transcripts, ledger.stamps);
       if (r.unreadable > 0) problem = '読めないログが ${r.unreadable} 件あります';
       if (r.changed.isNotEmpty) {
@@ -90,12 +131,14 @@ class Meter extends ChangeNotifier {
       busy = false;
     }
     error = _ledgerError ?? problem;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
+    _limitsTimer?.cancel();
     super.dispose();
   }
 }

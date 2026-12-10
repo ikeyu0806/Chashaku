@@ -54,15 +54,8 @@ class Ledger {
     return out;
   }
 
-  Tokens onDay(String day) {
-    final sum = Tokens();
-    for (final t in transcripts) {
-      for (final b in t.buckets) {
-        if (b.day == day) sum.add(b.tokens);
-      }
-    }
-    return sum;
-  }
+  /// The total since [from], a day, inclusive.
+  Tokens since(String from) => totals((_) => '', from: from)[''] ?? Tokens();
 
   /// Output tokens by day, then by model family.
   Map<String, Map<ModelFamily, int>> outputByDay() {

@@ -164,20 +164,35 @@ String dayOf(DateTime t) {
 /// Colors and sorting go by family, so a new version keeps its color.
 enum ModelFamily { opus, sonnet, haiku, other }
 
-ModelFamily familyOf(String model) => switch (model.split('-')) {
-  ['claude', 'opus', ...] => ModelFamily.opus,
-  ['claude', 'sonnet', ...] => ModelFamily.sonnet,
-  ['claude', 'haiku', ...] => ModelFamily.haiku,
-  _ => ModelFamily.other,
-};
+ModelFamily familyOf(String model) {
+  final words = modelId(model).split('-');
+  if (words.first != 'claude') return ModelFamily.other;
+  if (words.contains('opus')) return ModelFamily.opus;
+  if (words.contains('sonnet')) return ModelFamily.sonnet;
+  if (words.contains('haiku')) return ModelFamily.haiku;
+  return ModelFamily.other;
+}
+
+/// The plain id of a model, whichever provider it came through:
+/// `us.anthropic.claude-opus-5-5-v1:0` (Bedrock), `claude-opus-4-5@20251101`
+/// (Vertex) and `claude-opus-5-5[1m]` all lose their trimmings.
+String modelId(String model) {
+  final m = RegExp(r'(?:^|[./])(claude-[a-z0-9-]+)').firstMatch(model);
+  if (m == null) return model;
+  return m[1]!
+      .replaceFirst(RegExp(r'-v\d+$'), '')
+      .replaceFirst(RegExp(r'-\d{8}$'), '');
+}
 
 /// `claude-opus-5-5` → `Opus 5.5`. Unfamiliar ids are shown as they are.
 String modelName(String model) {
-  final m = RegExp(r'^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$')
-      .firstMatch(model);
-  if (m == null) return model;
-  final name = m[1]!;
-  final minor = m[3];
-  return '${name[0].toUpperCase()}${name.substring(1)} '
-      '${m[2]}${minor == null ? '' : '.$minor'}';
+  String name(String word, String version) =>
+      '${word[0].toUpperCase()}${word.substring(1)} '
+      '${version.replaceAll('-', '.')}';
+  final id = modelId(model);
+  final m = RegExp(r'^claude-([a-z]+)-(\d+(?:-\d{1,2})?)$').firstMatch(id);
+  if (m != null) return name(m[1]!, m[2]!);
+  // Up to 3.7 the version came first.
+  final old = RegExp(r'^claude-(\d+(?:-\d)?)-([a-z]+)$').firstMatch(id);
+  return old == null ? id : name(old[2]!, old[1]!);
 }
