@@ -113,6 +113,7 @@ class DailyChart extends StatelessWidget {
                   child: (days - 1 - d.$1) % labelEvery != 0
                       ? const SizedBox()
                       : OverflowBox(
+                          minWidth: 0,
                           maxWidth: 60,
                           child: Text(
                             '${d.$2.month}/${d.$2.day}',
@@ -149,8 +150,8 @@ class DailyChart extends StatelessWidget {
       color: Colors.transparent, // the whole column answers to the pointer
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: FractionallySizedBox(
-          widthFactor: 0.7,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 24),
             child: Column(

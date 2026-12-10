@@ -44,16 +44,26 @@ void main() {
 
     await tester.tap(find.text('プロジェクト'));
     await tester.pump();
-    expect(find.text('garden'), findsOneWidget);
-    expect(find.text('~/workspace/garden'), findsOneWidget);
+    expect(find.textContaining('garden   ~/workspace/garden'), findsOneWidget);
 
     await tester.tap(find.text('ツール'));
     await tester.pump();
-    expect(find.text('click'), findsOneWidget);
+    expect(find.textContaining('click'), findsOneWidget);
 
     await tester.tap(find.text('セッション'));
     await tester.pump();
     expect(find.textContaining('o/r#12'), findsOneWidget);
+  });
+
+  testWidgets('lines up in a large window too', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.pumpWidget(ChashakuApp(meter: sample()));
+    final today = DateTime.now();
+    expect(find.text('${today.month}/${today.day}'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('出力')).dx,
+      tester.getTopRight(find.text('10.8万').last).dx,
+    );
   });
 
   testWidgets('stands empty without data', (tester) async {

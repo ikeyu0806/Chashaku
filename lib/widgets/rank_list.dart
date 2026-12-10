@@ -122,21 +122,21 @@ class _RowState extends State<_Row> {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Flexible(
-                  child: Text(
-                    r.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: p.text),
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    r.note,
+                  child: Text.rich(
+                    TextSpan(
+                      text: r.name,
+                      style: TextStyle(fontSize: 13, color: p.text),
+                      children: [
+                        if (r.note.isNotEmpty)
+                          TextSpan(
+                            text: '   ${r.note}',
+                            style: TextStyle(fontSize: 11, color: p.textMuted),
+                          ),
+                      ],
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: p.textMuted),
                   ),
                 ),
                 for (final c in r.cells)
