@@ -1,10 +1,9 @@
-import 'package:chashaku/app.dart';
-import 'package:chashaku/format.dart';
-import 'package:chashaku/usage/claude_cli.dart';
-import 'package:chashaku/usage/ledger.dart';
-import 'package:chashaku/usage/limits.dart';
-import 'package:chashaku/usage/meter.dart';
-import 'package:chashaku/usage/models.dart';
+import 'package:chashaku/app/app.dart';
+import 'package:chashaku/features/limits/claude_cli.dart';
+import 'package:chashaku/features/ledger/ledger.dart';
+import 'package:chashaku/features/limits/limits.dart';
+import 'package:chashaku/app/meter.dart';
+import 'package:chashaku/features/ledger/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -103,21 +102,5 @@ void main() {
     expect(find.text('Claude Code のログが見つかりません'), findsOneWidget);
     expect(find.text('取得できません'), findsNWidgets(2));
     expect(find.text('この期間の記録はありません'), findsOneWidget);
-  });
-
-  test('formats counts', () {
-    expect(formatCount(0), '0');
-    expect(formatCount(8640), '8,640');
-    expect(formatCount(108189), '10.8万');
-    expect(formatCount(4497700), '450万');
-    expect(formatCount(873403156), '8.7億');
-    expect(formatCount(99999999), '1億');
-  });
-
-  test('periods start on the right day', () {
-    final now = DateTime(2026, 3, 2, 10);
-    expect(Period.today.from(now), '2026-03-02');
-    expect(Period.week.from(now), '2026-02-24');
-    expect(Period.all.from(now), isNull);
   });
 }

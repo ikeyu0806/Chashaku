@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'app.dart';
-import 'usage/claude_cli.dart';
-import 'usage/meter.dart';
+import 'app/app.dart';
+import 'app/meter.dart';
+import 'features/limits/claude_cli.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

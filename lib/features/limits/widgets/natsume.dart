@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/palette.dart';
+import '../../../shared/theme/palette.dart';
 
 /// 棗: a lacquered tea caddy, cut open to show how much matcha is left.
 class NatsumePainter extends CustomPainter {

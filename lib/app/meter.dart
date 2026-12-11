@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import 'claude_cli.dart';
-import 'ledger.dart';
-import 'limits.dart';
-import 'scanner.dart';
+import '../features/ledger/ledger.dart';
+import '../features/ledger/scanner.dart';
+import '../features/limits/claude_cli.dart';
+import '../features/limits/limits.dart';
 
 /// Where Chashaku reads from and writes to.
 class Places {

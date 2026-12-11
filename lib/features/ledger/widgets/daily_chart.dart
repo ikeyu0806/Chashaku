@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../format.dart';
-import '../theme/palette.dart';
-import '../theme/theme.dart';
-import '../usage/models.dart';
+import '../../../shared/theme/palette.dart';
+import '../../../shared/theme/theme.dart';
+import '../../../shared/utils/format.dart';
+import '../models.dart';
 
 Color familyColor(ChaPalette p, ModelFamily f) => switch (f) {
   ModelFamily.opus => p.seriesA,

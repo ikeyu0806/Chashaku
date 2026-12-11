@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/palette.dart';
-import '../theme/theme.dart';
+import '../../../shared/theme/palette.dart';
+import '../../../shared/theme/theme.dart';
 
 class RankRow {
   const RankRow({
