@@ -39,12 +39,15 @@ class Account {
 }
 
 class UsageReading {
-  const UsageReading(this.account, this.limits);
+  const UsageReading(this.account, this.limits, [this.spend]);
 
   final Account? account;
 
   /// Null when they could not be read.
   final PlanLimits? limits;
+
+  /// Null when it could not be read, or while usage credits are off.
+  final SpendLimit? spend;
 
   /// Whether the account has no percentage limits to show at all: billed by
   /// use, through an API, a cloud provider or a usage-based plan.
@@ -85,28 +88,46 @@ class ClaudeCli {
     if (account == null || !account.subscription || _refused) {
       return UsageReading(account, null);
     }
+    // A stream, for the data that comes with the text of `/usage`.
     final out = await run(claude, const [
-      '-p', '/usage', '--output-format', 'json', '--model', 'haiku', //
-      '--no-session-persistence', '--safe-mode', '--strict-mcp-config',
+      '-p', '/usage', '--output-format', 'stream-json', '--verbose', //
+      '--model', 'haiku', '--no-session-persistence', '--safe-mode',
+      '--strict-mcp-config',
     ]);
-    return UsageReading(account, out == null ? null : _limits(out));
-  }
-
-  PlanLimits? _limits(String out) {
-    try {
-      final j = jsonDecode(out);
-      if (j is! Map<String, Object?>) return null;
-      if (j['num_turns'] != 0) {
-        // This version passed `/usage` on to the model. Never do that again.
-        _refused = true;
-        return null;
+    if (out == null) return UsageReading(account, null);
+    final now = DateTime.now();
+    Map<String, Object?>? result;
+    Object? report;
+    for (final line in const LineSplitter().convert(out)) {
+      final Object? j;
+      try {
+        j = jsonDecode(line);
+      } on FormatException {
+        continue;
       }
-      final text = j['result'];
-      if (j['is_error'] == true || text is! String) return null;
-      return PlanLimits.parseUsage(text, DateTime.now());
-    } on FormatException {
-      return null;
+      if (j is! Map<String, Object?>) continue;
+      if (j['type'] == 'result') result = j;
+      if (j['usage_report'] case final Map<String, Object?> r) report = r;
     }
+    if (result == null) return UsageReading(account, null);
+    if (result['num_turns'] != 0) {
+      // This version passed `/usage` on to the model. Never do that again.
+      _refused = true;
+      return UsageReading(account, null);
+    }
+    final text = result['result'];
+    if (result['is_error'] == true || text is! String) {
+      return UsageReading(account, null);
+    }
+    final extra = switch (report) {
+      {'rate_limits': {'extra_usage': final Object? e}} => e,
+      _ => null,
+    };
+    return UsageReading(
+      account,
+      PlanLimits.parseUsage(text, now),
+      SpendLimit.parse(extra, now),
+    );
   }
 
   /// Apps opened from the Dock do not get the PATH of a terminal.

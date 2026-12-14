@@ -47,6 +47,10 @@ class Meter extends ChangeNotifier {
 
   Ledger ledger = Ledger();
   PlanLimits? limits;
+
+  /// The month's spend against the user's own limit, while usage credits are
+  /// on.
+  SpendLimit? spend;
   Account? account;
 
   /// Nothing to show for limits: this account is billed by use.
@@ -90,6 +94,8 @@ class Meter extends ChangeNotifier {
       if (r?.account != null) {
         account = r!.account;
         unlimited = r.unlimited;
+        // Only from a full answer: a failed reading says nothing about it.
+        if (r.limits != null) spend = r.spend;
       }
       // The Claude app's file stands in until the command answers.
       for (final found in [r?.limits, PlanLimits.readHistory(places.limits)]) {

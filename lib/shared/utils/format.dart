@@ -25,3 +25,23 @@ String formatAgo(DateTime at, DateTime now) {
 /// `12/10 16:21`.
 String formatMoment(DateTime t) =>
     '${t.month}/${t.day} ${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+
+/// An amount in minor units, such as cents: `$314.12`, `¥1,234`, `12.50 CHF`.
+String formatMoney(num minor, String currency) {
+  final c = currency.toUpperCase();
+  final whole = const {'JPY', 'KRW', 'VND', 'CLP', 'ISK'}.contains(c);
+  final value = whole ? minor : minor / 100;
+  final fixed = value.toStringAsFixed(whole ? 0 : 2).split('.');
+  final grouped = fixed.first.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+$)'),
+    (_) => ',',
+  );
+  final amount = fixed.length > 1 ? '$grouped.${fixed[1]}' : grouped;
+  return switch (c) {
+    'USD' => '\$$amount',
+    'EUR' => '€$amount',
+    'GBP' => '£$amount',
+    'JPY' => '¥$amount',
+    _ => '$amount $c',
+  };
+}

@@ -143,3 +143,65 @@ class PlanLimits {
     }
   }
 }
+
+/// The month's spend on usage credits, against the limit set for this user.
+/// Amounts are in minor units, such as cents.
+class SpendLimit {
+  const SpendLimit({
+    required this.at,
+    required this.used,
+    required this.currency,
+    this.limit,
+    this.utilization,
+  });
+
+  final DateTime at;
+  final num used;
+  final String currency;
+
+  /// Null when no limit of the user's own applies.
+  final num? limit;
+
+  /// Percent used, as Claude reported it.
+  final num? utilization;
+
+  /// Percent used, which can go above 100; null without a limit.
+  int? get usedPercent {
+    final l = limit;
+    if (l == null) return null;
+    final u = utilization ?? (l > 0 ? used / l * 100 : 100);
+    return u.round();
+  }
+
+  /// Percent left. Null without a limit, and once the month of the reading
+  /// has passed.
+  int? left(DateTime now) {
+    final u = usedPercent;
+    if (u == null || !sameMonth(at, now)) return null;
+    return (100 - u).clamp(0, 100);
+  }
+
+  /// Spend reads as nothing in a month it was not read in.
+  static bool sameMonth(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month;
+
+  /// Reads `usage_report.rate_limits.extra_usage` of `/usage`. Null while
+  /// usage credits are off, or when it looks unlike what we know.
+  static SpendLimit? parse(Object? extra, DateTime at) {
+    if (extra is! Map<String, Object?> || extra['is_enabled'] != true) {
+      return null;
+    }
+    final used = extra['used_credits'];
+    final limit = extra['monthly_limit'];
+    final utilization = extra['utilization'];
+    final currency = extra['currency'];
+    if (used is! num || (limit != null && limit is! num)) return null;
+    return SpendLimit(
+      at: at,
+      used: used,
+      limit: limit as num?,
+      utilization: utilization is num ? utilization : null,
+      currency: currency is String ? currency.toUpperCase() : 'USD',
+    );
+  }
+}

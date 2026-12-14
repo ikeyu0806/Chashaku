@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/ledger/models.dart';
 import '../../features/ledger/period.dart';
+import '../../features/limits/limits.dart';
 import '../../features/limits/widgets/limit_card.dart';
 import '../../shared/theme/palette.dart';
 import '../../shared/utils/format.dart';
@@ -31,15 +32,39 @@ class UsageBand extends StatelessWidget {
       );
     }
 
+    final spend = m.spend;
+    final spent = spend != null && SpendLimit.sameMonth(spend.at, now)
+        ? formatMoney(spend.used, spend.currency)
+        : null;
+    final spendUsed = spent == null ? null : spend!.usedPercent;
     final cards = [
       // Accounts billed by use have no limits; show more of the use instead.
       if (m.unlimited) ...[
+        if (spendUsed != null)
+          LimitCard(
+            label: '支出上限',
+            at: spend!.at,
+            window: LimitWindow(spendUsed),
+            left: spend.left(now),
+            lacquer: p.lacquer,
+            now: now,
+            more: [
+              '$spendUsed% 使用（$spent / '
+                  '${formatMoney(spend.limit!, spend.currency)}）',
+            ],
+          )
+        else if (spent != null)
+          PaperSheet(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            Figure('今月の支出', spent, const ['個人の上限なし']),
+          ),
         used('7日間の出力トークン', Period.week.from(now)!),
-        used('今月の出力トークン', dayOf(DateTime(now.year, now.month))),
+        if (spent == null)
+          used('今月の出力トークン', dayOf(DateTime(now.year, now.month))),
       ] else ...[
         LimitCard(
           label: '5時間枠',
-          limits: limits,
+          at: limits?.at,
           window: limits?.fiveHour,
           left: limits?.fiveHourLeft(now),
           lacquer: p.lacquer,
@@ -47,7 +72,7 @@ class UsageBand extends StatelessWidget {
         ),
         LimitCard(
           label: '週枠',
-          limits: limits,
+          at: limits?.at,
           window: limits?.week,
           left: limits?.weekLeft(now),
           lacquer: p.vermilion,
@@ -56,6 +81,7 @@ class UsageBand extends StatelessWidget {
             for (final name in limits?.others.keys ?? const <String>[])
               if (limits!.otherLeft(name, now) case final left?)
                 '$name 残り $left%',
+            if (spendUsed != null) '支出上限 $spendUsed% 使用',
           ],
         ),
       ],

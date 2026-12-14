@@ -12,7 +12,7 @@ class LimitCard extends StatelessWidget {
   const LimitCard({
     super.key,
     required this.label,
-    required this.limits,
+    required this.at,
     required this.window,
     required this.left,
     required this.lacquer,
@@ -21,7 +21,9 @@ class LimitCard extends StatelessWidget {
   });
 
   final String label;
-  final PlanLimits? limits;
+
+  /// When it was read; null when it could not be.
+  final DateTime? at;
   final LimitWindow? window;
 
   /// Percent left; null when unknown.
@@ -38,7 +40,7 @@ class LimitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ChaPalette.of(context);
     // Locals, so that null checks promote them.
-    final limits = this.limits;
+    final at = this.at;
     final window = this.window;
     final left = this.left;
     final state = left == null
@@ -49,10 +51,10 @@ class LimitCard extends StatelessWidget {
         ? (p.warning, '少なめ・')
         : (null, '');
     final reset = window?.resetsAt;
-    final ago = limits == null ? '' : formatAgo(limits.at, now);
+    final ago = at == null ? '' : formatAgo(at, now);
     // Ten minutes is two missed readings: time to say that it is old.
-    final old = limits != null && now.difference(limits.at).inMinutes >= 10;
-    final note = limits == null || window == null
+    final old = at != null && now.difference(at).inMinutes >= 10;
+    final note = at == null || window == null
         ? '取得できません'
         : left == null
         ? '最終取得 $ago'
@@ -60,7 +62,7 @@ class LimitCard extends StatelessWidget {
         ? '${state.$2}$agoの値'
         : '${state.$2}${formatMoment(reset)} リセット';
     return Tooltip(
-      message: limits == null ? 'Claude Code から取得できませんでした' : '$agoに取得しました',
+      message: at == null ? 'Claude Code から取得できませんでした' : '$agoに取得しました',
       waitDuration: const Duration(milliseconds: 600),
       child: PaperSheet(
         padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),

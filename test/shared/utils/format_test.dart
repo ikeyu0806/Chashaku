@@ -10,4 +10,12 @@ void main() {
     expect(formatCount(873403156), '8.7億');
     expect(formatCount(99999999), '1億');
   });
+
+  test('formats money in minor units', () {
+    expect(formatMoney(31412, 'USD'), r'$314.12');
+    expect(formatMoney(123456789, 'usd'), r'$1,234,567.89');
+    expect(formatMoney(5, 'EUR'), '€0.05');
+    expect(formatMoney(1234, 'JPY'), '¥1,234');
+    expect(formatMoney(1250, 'CHF'), '12.50 CHF');
+  });
 }

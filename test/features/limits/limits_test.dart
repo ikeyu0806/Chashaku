@@ -74,8 +74,24 @@ What's contributing to your usage?
           'apiProvider': 'firstParty',
           'subscriptionType': plan,
         });
-    String answer(String text, {int turns = 0}) =>
-        jsonEncode({'is_error': false, 'num_turns': turns, 'result': text});
+
+    /// The stream of `/usage`, cut down to what Chashaku reads.
+    String answer(String text, {int turns = 0, Object? extra}) => [
+      jsonEncode({'type': 'system', 'subtype': 'init'}),
+      jsonEncode({
+        'type': 'assistant',
+        if (extra != null)
+          'usage_report': {
+            'rate_limits': {'limits': [], 'extra_usage': extra},
+          },
+      }),
+      jsonEncode({
+        'type': 'result',
+        'is_error': false,
+        'num_turns': turns,
+        'result': text,
+      }),
+    ].join('\n');
     ClaudeCli cli(String? auth, String? usage, [List<String>? calls]) =>
         ClaudeCli(
           home: '/Users/me',
@@ -110,6 +126,49 @@ What's contributing to your usage?
       expect((await cli(auth, null).read())!.unlimited, isFalse);
       expect((await cli(auth, answer(usage)).read())!.unlimited, isFalse);
       expect((await cli(status(), answer('')).read())!.unlimited, isFalse);
+    });
+
+    test('gives the spend against a limit of the user\'s own', () async {
+      final auth = status(plan: 'enterprise');
+      Map<String, Object?> extra({Object? limit = 50000, Object? used}) => {
+        'is_enabled': true,
+        'monthly_limit': limit,
+        'used_credits': used ?? 31412,
+        'utilization': limit == null ? null : 62.8,
+        'currency': 'usd',
+      };
+      final r = (await cli(auth, answer('', extra: extra())).read())!;
+      expect(r.unlimited, isTrue);
+      final s = r.spend!;
+      expect(
+        (s.used, s.limit, s.currency, s.usedPercent),
+        (31412, 50000, 'USD', 63),
+      );
+      expect(s.left(s.at), 37);
+      expect(s.left(DateTime(s.at.year, s.at.month + 1)), isNull);
+
+      final open = (await cli(
+        auth,
+        answer('', extra: extra(limit: null)),
+      ).read())!;
+      expect((open.spend!.used, open.spend!.usedPercent), (31412, null));
+
+      final off = {'is_enabled': false, 'monthly_limit': null};
+      expect((await cli(auth, answer('', extra: off)).read())!.spend, isNull);
+      expect(
+        (await cli(auth, answer('', extra: extra(used: 'x'))).read())!.spend,
+        isNull,
+      );
+      expect((await cli(auth, answer('')).read())!.spend, isNull);
+    });
+
+    test('works out the share of a limit it was not told', () {
+      final s = SpendLimit.parse({
+        'is_enabled': true,
+        'monthly_limit': 1000,
+        'used_credits': 1500,
+      }, DateTime(2026, 12, 14))!;
+      expect((s.usedPercent, s.left(DateTime(2026, 12, 31))), (150, 0));
     });
 
     test('stops asking once /usage reached the model', () async {

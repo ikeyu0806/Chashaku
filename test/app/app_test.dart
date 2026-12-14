@@ -82,6 +82,36 @@ void main() {
     expect(find.text('API'), findsOneWidget);
   });
 
+  testWidgets('shows the spend against its limit', (t) async {
+    final now = DateTime.now();
+    final meter = sample()
+      ..unlimited = true
+      ..account = const Account(subscription: true, plan: 'enterprise')
+      ..spend = SpendLimit(
+        at: now,
+        used: 31412,
+        limit: 50000,
+        utilization: 62.8,
+        currency: 'USD',
+      );
+    await t.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.text('支出上限'), findsOneWidget);
+    expect(find.text('残り 37%'), findsOneWidget);
+    expect(find.textContaining(r'63% 使用（$314.12 / $500.00）'), findsOneWidget);
+    expect(find.text('今月の出力トークン'), findsNothing);
+
+    meter.spend = SpendLimit(at: now, used: 1200, currency: 'USD');
+    await t.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.text('今月の支出'), findsOneWidget);
+    expect(find.text(r'$12.00'), findsOneWidget);
+
+    meter
+      ..unlimited = false
+      ..spend = SpendLimit(at: now, used: 100, limit: 1000, currency: 'USD');
+    await t.pumpWidget(ChashakuApp(meter: meter));
+    expect(find.textContaining('支出上限 10% 使用'), findsOneWidget);
+  });
+
   testWidgets('says when the limits are reset', (tester) async {
     final now = DateTime.now();
     final meter = sample()
